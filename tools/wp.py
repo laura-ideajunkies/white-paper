@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+"""Whitepaper harness helper. Standard library only.
+
+Commands
+  new <slug> --title T [--client C]     scaffold projects/<slug>
+  status [slug]                         stage, gates, ledger health, next step
+  add <slug> ledger|sources --set k=v   append a row, prints the new ID
+  set <slug> ledger|sources ID k=v ...  update a row
+  ledger-check <slug>                   validate ledger and source log
+  draft-check <slug> [--file F]         check a draft against the ledger
+  approve <slug> brief|thesis|publication
+  export <slug> --version v1            copy deliverables using the house naming convention
+"""
+import argparse
+import csv
+import datetime as dt
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROJECTS = ROOT / "projects"
+TEMPLATES = ROOT / "templates"
+BANNED = ROOT / "docs" / "banned-phrases.txt"
+
+GATES = ["brief", "thesis", "publication"]
+
+LEDGER_FIELDS = ["id", "claim", "type", "source_id", "location", "sample_or_denominator",
+                 "basis", "does_not_show", "permission", "status", "used_in", "notes"]
+SOURCE_FIELDS = ["id", "title", "publisher", "url_or_ref", "published", "accessed", "tier",
+                 "read", "commissioned_by", "notes"]
+TYPES = {"statistic", "expert-view", "case", "illustrative"}
+BASES = {"measured", "reported", "interpretation"}
+PERMS = {"n/a", "needed", "granted"}
+STATUSES = {"unverified", "verified", "rejected"}
+TIERS = {"1", "2", "3", "4"}
+READS = {"full", "partial", "abstract-only", "paywalled", "transcript"}
+
+PASSIVE = re.compile(r"\b(?:is|are|was|were|be|been|being)\s+(?:\w+ly\s+)?(?!(?:need|used to|supposed)\b)\w+(?:ed|en)\b(?:\s+by\b)?", re.I)
+TAG = re.compile(r"\[(E-\d+(?:\s*,\s*E-\d+)*)\]")
+FIGURE = re.compile(r"\d+(?:\.\d+)?\s?%|£\s?\d|\$\s?\d|\b(?!(?:19|20)\d\d\b)\d{2,}\b")
+
+STAGE_FILES = {
+    "brief": "00-brief.md", "notes": "01-research-notes.md", "thesis": "02-thesis.md",
+    "outline": "03-outline.md", "draft": "04-draft.md", "audit": "05-audit.md",
+    "methods": "06-methods-note.md", "asset": "07-action-asset.md",
+    "pubcheck": "08-publication-check.md",
+}
+EXPORTS = {"04-draft.md": "Whitepaper", "05-audit.md": "Audit report",
+           "06-methods-note.md": "Methods note", "07-action-asset.md": "Action asset",
+           "evidence-ledger.csv": "Evidence ledger", "source-log.csv": "Source log"}
+
+
+def die(msg):
+    print(f"error: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def proj(slug):
+    p = PROJECTS / slug
+    if not p.is_dir():
+        die(f"no project '{slug}' (looked in {PROJECTS})")
+    return p
+
+
+def state(p):
+    return json.loads((p / "state.json").read_text())
+
+
+def save_state(p, s):
+    (p / "state.json").write_text(json.dumps(s, indent=2) + "\n")
+
+
+def read_csv(path):
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def write_csv(path, fields, rows):
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def has_placeholders(path):
+    return (not path.exists()) or "{{" in path.read_text(encoding="utf-8")
+
+
+def table(kind):
+    return ("evidence-ledger.csv", LEDGER_FIELDS, "E-") if kind == "ledger" else \
+           ("source-log.csv", SOURCE_FIELDS, "S-")
+
+
+# ---------------------------------------------------------------- new
+def cmd_new(a):
+    p = PROJECTS / a.slug
+    if p.exists():
+        die(f"{p} already exists")
+    (p / "sources").mkdir(parents=True)
+    (p / "exports").mkdir()
+    subs = {"{{TITLE}}": a.title, "{{SLUG}}": a.slug, "{{CLIENT}}": a.client or "",
+            "{{DATE}}": dt.date.today().isoformat()}
+    for t in TEMPLATES.iterdir():
+        if t.suffix == ".csv":
+            shutil.copy(t, p / t.name)
+            continue
+        txt = t.read_text(encoding="utf-8")
+        for k, v in subs.items():
+            txt = txt.replace(k, v)
+        (p / t.name).write_text(txt, encoding="utf-8")
+    save_state(p, {"slug": a.slug, "title": a.title, "client": a.client or "",
+                   "created": dt.datetime.now().isoformat(timespec="seconds"),
+                   "gates": {g: None for g in GATES}})
+    print(f"created {p}\nnext: fill {p/'00-brief.md'} (run /wp-brief), drop source material in {p/'sources'}")
+
+
+# ---------------------------------------------------------------- add / set
+def cmd_add(a):
+    p = proj(a.slug)
+    fname, fields, prefix = table(a.kind)
+    rows = read_csv(p / fname)
+    nums = [int(r["id"].split("-")[1]) for r in rows if re.fullmatch(prefix + r"\d+", r["id"])]
+    new_id = f"{prefix}{(max(nums) if nums else 0) + 1:03d}"
+    row = {f: "" for f in fields}
+    row["id"] = new_id
+    for kv in a.set:
+        k, _, v = kv.partition("=")
+        if k not in fields or k == "id":
+            die(f"unknown or protected field '{k}'. Fields: {', '.join(fields)}")
+        row[k] = v
+    if a.kind == "ledger":
+        row["status"] = row["status"] or "unverified"
+        if not row["permission"]:
+            row["permission"] = "needed" if row["type"] in ("expert-view", "case") else "n/a"
+    else:
+        row["accessed"] = row["accessed"] or dt.date.today().isoformat()
+    rows.append(row)
+    write_csv(p / fname, fields, rows)
+    print(new_id)
+
+
+def cmd_set(a):
+    p = proj(a.slug)
+    fname, fields, _ = table(a.kind)
+    rows = read_csv(p / fname)
+    hit = [r for r in rows if r["id"] == a.id]
+    if not hit:
+        die(f"{a.id} not found in {fname}")
+    for kv in a.set:
+        k, _, v = kv.partition("=")
+        if k not in fields or k == "id":
+            die(f"unknown or protected field '{k}'")
+        hit[0][k] = v
+    write_csv(p / fname, fields, rows)
+    print(f"updated {a.id}")
+
+
+# ---------------------------------------------------------------- ledger-check
+def ledger_problems(p):
+    errs, warns = [], []
+    sources = {r["id"]: r for r in read_csv(p / "source-log.csv")}
+    rows = read_csv(p / "evidence-ledger.csv")
+    seen = set()
+    for s in sources.values():
+        if s["tier"] and s["tier"] not in TIERS:
+            errs.append(f"{s['id']}: tier must be 1-4")
+        if s["read"] and s["read"] not in READS:
+            errs.append(f"{s['id']}: read must be one of {sorted(READS)}")
+        if s["tier"] == "4":
+            warns.append(f"{s['id']}: tier 4 source, a lead only, not citable as evidence")
+    for r in rows:
+        i = r["id"]
+        if i in seen:
+            errs.append(f"{i}: duplicate ID")
+        seen.add(i)
+        for f in ("claim", "type", "source_id", "basis", "status"):
+            if not r[f].strip():
+                errs.append(f"{i}: '{f}' is empty")
+        if r["type"] and r["type"] not in TYPES:
+            errs.append(f"{i}: type must be one of {sorted(TYPES)}")
+        if r["basis"] and r["basis"] not in BASES:
+            errs.append(f"{i}: basis must be one of {sorted(BASES)}")
+        if r["permission"] and r["permission"] not in PERMS:
+            errs.append(f"{i}: permission must be one of {sorted(PERMS)}")
+        if r["status"] and r["status"] not in STATUSES:
+            errs.append(f"{i}: status must be one of {sorted(STATUSES)}")
+        if r["source_id"] and r["source_id"] not in sources:
+            errs.append(f"{i}: source_id {r['source_id']} is not in source-log.csv")
+        if r["type"] in ("expert-view", "case") and not r["permission"]:
+            errs.append(f"{i}: expert-view/case needs a permission value")
+        if r["status"] == "verified":
+            if r["type"] == "statistic":
+                for f in ("sample_or_denominator", "does_not_show"):
+                    if not r[f].strip():
+                        errs.append(f"{i}: verified statistic needs '{f}'")
+                src = sources.get(r["source_id"])
+                if src and not src["published"].strip():
+                    errs.append(f"{i}: source {src['id']} has no published date")
+            if r["type"] == "illustrative" and r["basis"] != "interpretation":
+                warns.append(f"{i}: illustrative items should have basis=interpretation")
+    return rows, sources, errs, warns
+
+
+def cmd_ledger_check(a):
+    p = proj(a.slug)
+    rows, sources, errs, warns = ledger_problems(p)
+    print(f"{len(rows)} ledger rows, {len(sources)} sources")
+    for w in warns:
+        print("warn :", w)
+    for e in errs:
+        print("ERROR:", e)
+    sys.exit(1 if errs else 0)
+
+
+# ---------------------------------------------------------------- draft-check
+def cmd_draft_check(a):
+    p = proj(a.slug)
+    path = p / (a.file or STAGE_FILES["draft"])
+    if not path.exists():
+        die(f"{path} not found")
+    rows, _, lerrs, _ = ledger_problems(p)
+    ledger = {r["id"]: r for r in rows}
+    text = path.read_text(encoding="utf-8")
+    errs, warns = [], []
+    used = set()
+    for m in TAG.finditer(text):
+        for i in re.split(r"\s*,\s*", m.group(1)):
+            used.add(i)
+    for i in sorted(used):
+        r = ledger.get(i)
+        if not r:
+            errs.append(f"{i}: cited in draft but not in ledger")
+            continue
+        if r["status"] != "verified":
+            errs.append(f"{i}: cited but status is '{r['status']}'")
+        if r["permission"] == "needed":
+            errs.append(f"{i}: third-party material cited without permission (permission=needed)")
+    paras = [x.strip() for x in re.split(r"\n\s*\n", text)]
+    for n, para in enumerate(paras, 1):
+        if para.startswith(("#", "|", "---", "```")):
+            continue
+        for sent in re.split(r"(?<=[.!?])\s+(?=[A-Z\[\"])", para):
+            if FIGURE.search(sent) and not TAG.search(sent):
+                warns.append(f"paragraph {n}: figure with no [E-xxx] tag: \"{sent[:70]}\"")
+    if BANNED.exists():
+        low = text.lower()
+        for ph in [x.strip().lower() for x in BANNED.read_text().splitlines() if x.strip()]:
+            c = len(re.findall(r"(?<![\w'])" + re.escape(ph) + r"(?![\w'])", low))
+            if c:
+                warns.append(f"banned phrase '{ph}' x{c}")
+    pas = 0
+    for para in paras:
+        if para.startswith(("#", "|", "---", "```")):
+            continue
+        for sent in re.split(r"(?<=[.!?])\s+(?=[A-Z\[\"])", para):
+            if PASSIVE.search(sent):
+                pas += 1
+                if pas <= 15:
+                    warns.append(f"possible passive: \"{sent[:90]}\"")
+    if pas > 15:
+        warns.append(f"...and {pas - 15} more possible passives")
+    unused = [i for i, r in ledger.items() if r["status"] == "verified" and r["type"] == "statistic" and i not in used]
+    print(f"{len(used)} evidence IDs cited; {len(unused)} verified statistics unused")
+    for e in lerrs:
+        print("LEDGER ERROR:", e)
+    for e in errs:
+        print("ERROR:", e)
+    for w in warns:
+        print("warn :", w)
+    sys.exit(1 if (errs or lerrs) else 0)
+
+
+# ---------------------------------------------------------------- approve / status / export
+def cmd_approve(a):
+    p = proj(a.slug)
+    s = state(p)
+    idx = GATES.index(a.gate)
+    for g in GATES[:idx]:
+        if not s["gates"].get(g):
+            die(f"gate '{g}' must be approved first")
+    if a.gate == "brief" and has_placeholders(p / STAGE_FILES["brief"]):
+        die("00-brief.md still has {{placeholders}}")
+    if a.gate == "thesis" and has_placeholders(p / STAGE_FILES["thesis"]):
+        die("02-thesis.md is missing or has {{placeholders}}")
+    if a.gate == "publication":
+        _, _, errs, _ = ledger_problems(p)
+        if errs:
+            die("ledger has errors; run ledger-check")
+    s["gates"][a.gate] = dt.datetime.now().isoformat(timespec="seconds")
+    save_state(p, s)
+    print(f"gate '{a.gate}' approved")
+
+
+def next_step(p, s):
+    g = s["gates"]
+    ledger = read_csv(p / "evidence-ledger.csv")
+    if has_placeholders(p / STAGE_FILES["brief"]):
+        return "/wp-brief: complete the decision brief"
+    if not g["brief"]:
+        return "Review 00-brief.md, then: wp.py approve <slug> brief"
+    if len(ledger) < 5 or has_placeholders(p / STAGE_FILES["notes"]):
+        return "/wp-research: gather sources, build the evidence ledger"
+    if has_placeholders(p / STAGE_FILES["thesis"]):
+        return "/wp-thesis: propose three candidate conclusions"
+    if not g["thesis"]:
+        return "Choose the thesis, then: wp.py approve <slug> thesis"
+    if has_placeholders(p / STAGE_FILES["outline"]):
+        return "/wp-outline: one claim per section, expert roles"
+    if has_placeholders(p / STAGE_FILES["draft"]):
+        return "/wp-draft: write the paper"
+    if has_placeholders(p / STAGE_FILES["audit"]):
+        return "/wp-audit: independent claims audit and 60-second test"
+    if has_placeholders(p / STAGE_FILES["asset"]) or has_placeholders(p / STAGE_FILES["methods"]):
+        return "/wp-package: action asset and methods note"
+    if has_placeholders(p / STAGE_FILES["pubcheck"]):
+        return "/wp-publish-check: pre-publication checklist"
+    if not g["publication"]:
+        return "Review 08-publication-check.md, then: wp.py approve <slug> publication"
+    return "Done. wp.py export <slug> --version v1"
+
+
+def cmd_status(a):
+    slugs = [a.slug] if a.slug else sorted(x.name for x in PROJECTS.iterdir() if x.is_dir())
+    for slug in slugs:
+        p = proj(slug)
+        s = state(p)
+        rows = read_csv(p / "evidence-ledger.csv")
+        src = read_csv(p / "source-log.csv")
+        by = {k: sum(1 for r in rows if r["status"] == k) for k in STATUSES}
+        pend = sum(1 for r in rows if r["permission"] == "needed")
+        print(f"== {s['title']} ({slug})")
+        print("gates   :", ", ".join(f"{g}={'yes' if s['gates'][g] else 'no'}" for g in GATES))
+        print(f"sources : {len(src)}   ledger: {len(rows)} ({by['verified']} verified, {by['unverified']} unverified, {by['rejected']} rejected)")
+        print(f"permissions outstanding: {pend}")
+        print("next    :", next_step(p, s))
+
+
+def cmd_export(a):
+    p = proj(a.slug)
+    s = state(p)
+    stamp = dt.date.today().strftime("%b-%y")
+    out = p / "exports"
+    out.mkdir(exist_ok=True)
+    safe = lambda x: re.sub(r'[\\/:*?"<>|]', "", x)
+    n = 0
+    for fn, doc in EXPORTS.items():
+        src = p / fn
+        if src.exists() and not has_placeholders(src) if src.suffix == ".md" else src.exists():
+            dest = out / f"{safe(s['title'])} - {doc} - {a.version} - {stamp}{src.suffix}"
+            shutil.copy(src, dest)
+            print("wrote", dest.name)
+            n += 1
+    if not n:
+        print("nothing to export yet")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    x = sp.add_parser("new"); x.add_argument("slug"); x.add_argument("--title", required=True); x.add_argument("--client"); x.set_defaults(f=cmd_new)
+    x = sp.add_parser("status"); x.add_argument("slug", nargs="?"); x.set_defaults(f=cmd_status)
+    x = sp.add_parser("add"); x.add_argument("slug"); x.add_argument("kind", choices=["ledger", "sources"]); x.add_argument("--set", action="append", default=[], metavar="k=v"); x.set_defaults(f=cmd_add)
+    x = sp.add_parser("set"); x.add_argument("slug"); x.add_argument("kind", choices=["ledger", "sources"]); x.add_argument("id"); x.add_argument("set", nargs="+", metavar="k=v"); x.set_defaults(f=cmd_set)
+    x = sp.add_parser("ledger-check"); x.add_argument("slug"); x.set_defaults(f=cmd_ledger_check)
+    x = sp.add_parser("draft-check"); x.add_argument("slug"); x.add_argument("--file"); x.set_defaults(f=cmd_draft_check)
+    x = sp.add_parser("approve"); x.add_argument("slug"); x.add_argument("gate", choices=GATES); x.set_defaults(f=cmd_approve)
+    x = sp.add_parser("export"); x.add_argument("slug"); x.add_argument("--version", default="v1"); x.set_defaults(f=cmd_export)
+    a = ap.parse_args()
+    a.f(a)
+
+
+if __name__ == "__main__":
+    main()
