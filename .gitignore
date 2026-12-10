@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.DS_Store
+# raw transcripts and source files stay local
+projects/*/sources/*
