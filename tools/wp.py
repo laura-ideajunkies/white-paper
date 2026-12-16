@@ -359,6 +359,14 @@ def cmd_export(a):
 
 
 # ---------------------------------------------------------------- endnotes
+def nice_date(d):
+    """2026-04-30 -> 30 April 2026; anything else is returned unchanged."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", d or "")
+    if not m:
+        return d or ""
+    return f"{int(m.group(3))} {dt.date(2000, int(m.group(2)), 1).strftime('%B')} {m.group(1)}"
+
+
 def cmd_endnotes(a):
     """Write a reader-facing copy of the draft with numbered endnotes in place of [E-xxx] tags."""
     p = proj(a.slug)
@@ -376,14 +384,14 @@ def cmd_endnotes(a):
         ref = s.get("url_or_ref", "")
         sp = re.search(r"SPEAKER: ([^.]+)\.", r["notes"])
         if ref.startswith("http"):
-            bits = [x for x in (s.get("publisher", ""), s.get("title", ""), s.get("published", "")) if x]
+            bits = [x for x in (s.get("publisher", ""), s.get("title", ""), nice_date(s.get("published", ""))) if x]
             c = ". ".join(bits) + ". " + ref
             if s.get("read") == "abstract-only":
                 c += " (abstract only read)"
         else:
             c = s.get("title", r["source_id"]) + "."
             if sp and sp.group(1).split(",")[0] not in c:
-                c = sp.group(1).split(",")[0] + ", in: " + c
+                c = sp.group(1).split(",")[0] + ", during the " + c[0].lower() + c[1:]
         return c
 
     def repl(m):
@@ -402,6 +410,7 @@ def cmd_endnotes(a):
         return "".join(f"[^{n}]" for n in nums)
 
     body = re.sub(r" ?\[(E-\d+(?:\s*,\s*E-\d+)*)\]", repl, text)
+    body = re.sub(r"((?:\[\^\d+\])+)([.,;:])", r"\2\1", body)  # note marks follow punctuation
     body = body.rstrip() + "\n\n## Endnotes\n\n" + "\n".join(f"[^{i}]: {c}" for i, c in enumerate(order, 1)) + "\n"
     out = p / "exports"
     out.mkdir(exist_ok=True)
