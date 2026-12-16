@@ -10,6 +10,7 @@ Commands
   draft-check <slug> [--file F]         check a draft against the ledger
   approve <slug> brief|thesis|publication
   export <slug> --version v1            copy deliverables using the house naming convention
+  endnotes <slug> --version v1          reader copy of the draft with numbered endnotes
 """
 import argparse
 import csv
@@ -357,6 +358,61 @@ def cmd_export(a):
         print("nothing to export yet")
 
 
+# ---------------------------------------------------------------- endnotes
+def cmd_endnotes(a):
+    """Write a reader-facing copy of the draft with numbered endnotes in place of [E-xxx] tags."""
+    p = proj(a.slug)
+    path = p / (a.file or STAGE_FILES["draft"])
+    text = path.read_text(encoding="utf-8")
+    ledger = {r["id"]: r for r in read_csv(p / "evidence-ledger.csv")}
+    sources = {r["id"]: r for r in read_csv(p / "source-log.csv")}
+    notes, order = {}, []
+
+    def cite(eid):
+        r = ledger.get(eid)
+        if not r:
+            return None
+        s = sources.get(r["source_id"], {})
+        ref = s.get("url_or_ref", "")
+        sp = re.search(r"SPEAKER: ([^.]+)\.", r["notes"])
+        if ref.startswith("http"):
+            bits = [x for x in (s.get("publisher", ""), s.get("title", ""), s.get("published", "")) if x]
+            c = ". ".join(bits) + ". " + ref
+            if s.get("read") == "abstract-only":
+                c += " (abstract only read)"
+        else:
+            c = s.get("title", r["source_id"]) + "."
+            if sp and sp.group(1).split(",")[0] not in c:
+                c = sp.group(1).split(",")[0] + ", in: " + c
+        return c
+
+    def repl(m):
+        nums = []
+        for eid in re.split(r"\s*,\s*", m.group(1)):
+            c = cite(eid)
+            if c is None:
+                continue
+            m_url = re.search(r"https?://\S+", c)
+            key = m_url.group(0).split("#")[0] if m_url else c
+            if key not in notes:
+                order.append(c)
+                notes[key] = len(order)
+            if notes[key] not in nums:
+                nums.append(notes[key])
+        return "".join(f"[^{n}]" for n in nums)
+
+    body = re.sub(r" ?\[(E-\d+(?:\s*,\s*E-\d+)*)\]", repl, text)
+    body = body.rstrip() + "\n\n## Endnotes\n\n" + "\n".join(f"[^{i}]: {c}" for i, c in enumerate(order, 1)) + "\n"
+    out = p / "exports"
+    out.mkdir(exist_ok=True)
+    stamp = dt.date.today().strftime("%b-%y").lower()
+    title = re.sub(r'[\\/:*?"<>|]', "", state(p)["title"]).upper()
+    dest = out / f"{title} - Whitepaper - {a.version} - {stamp}.md"
+    dest.write_text(body, encoding="utf-8")
+    print(f"wrote {dest} ({len(order)} endnotes)")
+
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -368,6 +424,7 @@ def main():
     x = sp.add_parser("draft-check"); x.add_argument("slug"); x.add_argument("--file"); x.set_defaults(f=cmd_draft_check)
     x = sp.add_parser("approve"); x.add_argument("slug"); x.add_argument("gate", choices=GATES); x.set_defaults(f=cmd_approve)
     x = sp.add_parser("export"); x.add_argument("slug"); x.add_argument("--version", default="v1"); x.set_defaults(f=cmd_export)
+    x = sp.add_parser("endnotes"); x.add_argument("slug"); x.add_argument("--version", default="v1"); x.add_argument("--file"); x.set_defaults(f=cmd_endnotes)
     a = ap.parse_args()
     a.f(a)
 
