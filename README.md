@@ -115,3 +115,7 @@ The academic search, citation chaining, passage ranking, second research round a
 If something doesn't work, an instruction is unclear, or you have an idea for a new research method or a better way of doing something, please [open an issue](https://github.com/laura-ideajunkies/white-paper/issues/new). No technical knowledge needed: describe what happened or what you'd change, in your own words. If you've made the change yourself, a pull request is welcome too.
 
 Please don't paste client material, interview transcripts or anything confidential into an issue. Issues on this repo are public.
+
+## Licence
+
+MIT. You can use, copy and change this harness, including for paid client work, as long as you keep the licence notice. See `LICENSE`.
