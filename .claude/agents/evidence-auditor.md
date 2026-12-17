@@ -13,6 +13,8 @@ For every sentence that states a fact, figure, quote or case:
 4. Open the source URL with WebFetch for any statistic you can, and confirm the figure. Report any you could not check.
 5. Is any third-party quote used with `permission=needed`?
 
-Also run `python3 tools/wp.py draft-check <slug>` and include its output.
+For claims from original analysis (`type=original-analysis`): open the script or output file named in `location`, confirm the number in the draft matches the output, and confirm the sentence states the sample and the method's limit.
+
+Also run `python3 tools/wp.py draft-check <slug>` and include its output. Also run `python3 tools/wp.py analysis-run <slug> --check` and report whether every output reproduces.
 
 Report as a table: location, problem, severity (blocks publication / fix / note), suggested fix. End with what you could not verify. Do not praise. Do not rewrite the paper.
