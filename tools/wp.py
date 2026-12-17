@@ -105,7 +105,7 @@ def has_placeholders(path):
 
 
 CORPUS_FIELDS = ["id", "item", "where_found", "url_or_ref", "captured", "decision", "reason",
-                 "full_text", "file", "notes"]
+                 "full_text", "quality", "file", "notes"]
 DATASET_FIELDS = ["id", "title", "publisher", "url", "licence", "wave", "fieldwork", "sample",
                   "question_wording", "file", "downloaded", "notes"]
 DECISIONS = {"candidate", "included", "excluded"}
@@ -188,6 +188,8 @@ def cmd_add(a):
         row["accessed"] = row["accessed"] or dt.date.today().isoformat()
     elif a.kind == "corpus":
         row["decision"] = row["decision"] or "candidate"
+    elif a.kind == "datasets":
+        row["downloaded"] = row["downloaded"] or dt.date.today().isoformat()
     rows.append(row)
     write_csv(p / fname, fields, rows)
     print(new_id)
@@ -327,7 +329,8 @@ def cmd_draft_check(a):
     if pas > 15:
         warns.append(f"...and {pas - 15} more possible passives")
     unused = [i for i, r in ledger.items() if r["status"] == "verified" and r["type"] == "statistic" and i not in used]
-    print(f"{len(used)} evidence IDs cited; {len(unused)} verified statistics unused")
+    print(f"{len(used)} evidence IDs cited; {len(unused)} verified statistics unused"
+          + (f" ({', '.join(unused[:12])}{' ...' if len(unused) > 12 else ''})" if unused else ""))
     for e in lerrs:
         print("LEDGER ERROR:", e)
     for e in errs:
@@ -368,9 +371,12 @@ def cmd_approve(a):
         _, _, errs, _ = ledger_problems(p)
         if errs:
             die("ledger has errors; run ledger-check")
+    again = bool(s["gates"].get(a.gate))
     s["gates"][a.gate] = dt.datetime.now().isoformat(timespec="seconds")
+    s.setdefault("gate_history", []).append({"gate": a.gate, "at": s["gates"][a.gate],
+                                             "note": a.note or ("re-approved" if again else "")})
     save_state(p, s)
-    print(f"gate '{a.gate}' approved")
+    print(f"gate '{a.gate}' {'re-approved (logged in gate_history)' if again else 'approved'}")
 
 
 def next_step(p, s):
@@ -476,7 +482,13 @@ def cmd_endnotes(a):
         s = sources.get(r["source_id"], {})
         ref = s.get("url_or_ref", "")
         sp = re.search(r"SPEAKER: ([^.]+)\.", r["notes"])
-        if ref.startswith("http"):
+        if r["type"] == "original-analysis":
+            n = r["sample_or_denominator"].strip()
+            c = (f"This paper's own analysis ({(r.get('method') or '').replace('-', ' ')}): "
+                 f"{s.get('title', r['source_id'])}." + (f" Based on {n}." if n else ""))
+            if ref.startswith("http"):
+                c += " Data: " + ref
+        elif ref.startswith("http"):
             bits = [x for x in (s.get("publisher", ""), s.get("title", ""), nice_date(s.get("published", ""))) if x]
             c = ". ".join(bits) + ". " + ref
             if s.get("read") == "abstract-only":
@@ -525,7 +537,7 @@ def main():
     x = sp.add_parser("set"); x.add_argument("slug"); x.add_argument("kind", choices=kinds); x.add_argument("id"); x.add_argument("set", nargs="+", metavar="k=v"); x.add_argument("--method"); x.set_defaults(f=cmd_set)
     x = sp.add_parser("ledger-check"); x.add_argument("slug"); x.set_defaults(f=cmd_ledger_check)
     x = sp.add_parser("draft-check"); x.add_argument("slug"); x.add_argument("--file"); x.set_defaults(f=cmd_draft_check)
-    x = sp.add_parser("approve"); x.add_argument("slug"); x.add_argument("gate", choices=GATES); x.set_defaults(f=cmd_approve)
+    x = sp.add_parser("approve"); x.add_argument("slug"); x.add_argument("gate", choices=GATES); x.add_argument("--note", help="why, for a re-approval after an amendment"); x.set_defaults(f=cmd_approve)
     x = sp.add_parser("export"); x.add_argument("slug"); x.add_argument("--version", default="v1"); x.set_defaults(f=cmd_export)
     x = sp.add_parser("endnotes"); x.add_argument("slug"); x.add_argument("--version", default="v1"); x.add_argument("--file"); x.set_defaults(f=cmd_endnotes)
     import wp_methods

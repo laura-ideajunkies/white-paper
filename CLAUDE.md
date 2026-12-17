@@ -48,7 +48,7 @@ Laura also acts inside the method work: she runs any interviews, and she fills t
 4. **Scope discipline.** Do not turn one vendor's customer base, one platform's registrations or one incident into a general claim about the market. Label illustrative scenarios and practitioner interpretation as such.
 5. **Contradictions are material.** When a source, an expert or a second method cuts against the thesis, record it in the research notes and show the difference in the paper.
 6. **The auditor does not see the thesis rationale.** `/wp-audit` gives the `evidence-auditor` agent the draft and ledger only.
-7. **Decide the rules before collecting.** No data collection for an analysis method before Laura approves its protocol. If a protocol proves unworkable, stop and tell her; do not improvise a new one.
+7. **Decide the rules before collecting.** No data collection for an analysis method before Laura approves its protocol. A scoping look at what exists and what is reachable is allowed while writing it. If a protocol proves unworkable, stop and tell her; an amendment is written into the protocol and approved again, never improvised.
 8. **Two coders, then a person.** Coded methods use two `coder` agents who never see each other's work or the project's thesis. `wp.py agreement` reports how far they agree. Laura spot-checks a sample: 10% to start, and she can raise or lower it after seeing the sample (`wp.py spotcheck --pct N`).
 9. **Full text only in a coded synthesis.** A paper read only as an abstract is excluded from coding and counted in the flow. Abstract-only sources are acceptable in the literature review, marked `read=abstract-only`.
 10. **Every figure from original analysis comes from a saved script.** `wp.py analysis-run --check` must reproduce it.
@@ -76,6 +76,7 @@ Default evidence bar, unless the brief says otherwise: each claim the thesis res
 ## Working practice
 
 - **Research agents write JSON, never the CSV files.** Several agents writing the ledger at once corrupt it. Agents write to `projects/<slug>/research/`; `wp.py import-research` merges them; `wp.py verify` re-opens sources and confirms the quoted wording.
+- **No helper agents?** Some sessions cannot launch them. Then do each agent's work yourself, one pass at a time, writing the same files. For coding, do the second pass without opening the first and run `wp.py agreement --not-independent`. Tell Laura whenever this happens.
 - **Check access first.** A cloud session may block research sites. Test one fetch, tell Laura which hosts are blocked, and carry on with what is reachable. Agents do not request network changes. For academic papers use the OpenAlex and Crossref APIs, and the Consensus, SciSpace and Wiley connectors where they are connected.
 - **Keep project material out of a public repo.** Check the repo's visibility before committing a project folder. If it is public, keep the project local and send Laura an archive at each gate.
 

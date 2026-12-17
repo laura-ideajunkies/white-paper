@@ -16,7 +16,8 @@ List each in `data/open-data/datasets.csv` (publisher, licence, wave, fieldwork 
 {{Each cut or comparison, decided now. No fishing afterwards.}}
 
 ## Reporting rules
-- Smallest base size reported: {{for example 50}}
+- Smallest base size reported: {{for example 50, and which base: unweighted, weighted or effective}}
+- Scoping look taken before this protocol: {{which tables and base sizes were inspected, with no comparisons run}}
 - Every figure carries its base, question wording and fieldwork date.
 - Check each derived figure against the publisher's own headline numbers.
 - Two surveys that ask different questions are shown side by side, never added or ranked.
@@ -26,3 +27,6 @@ Python scripts in `data/open-data/analysis/` read from `raw/` and write to `outp
 
 ## Limits to state in the paper
 {{The project inherits the questions someone else asked; self-report; response rates; anything specific}}
+
+## Amendments
+None. (After approval, record any change here with the date, the reason and what had already been collected. Laura approves each one.)

@@ -40,3 +40,6 @@ Defined in `data/document-corpus/codebook.md`. Pilot on about ten documents, rev
 
 ## Limits to state in the paper
 {{The frame decides the result; documents record what an organisation says, which may differ from what it does}}
+
+## Amendments
+None. (After approval, record any change here with the date, the reason and what had already been collected. Laura approves each one.)

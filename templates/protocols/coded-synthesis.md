@@ -10,7 +10,8 @@ Drafted {{DATE}}. Approved at the protocol gate before any searching or coding. 
 - Search strings: {{exact strings}}
 - Date range and languages: {{}}
 - Other routes: {{citation chaining through Consensus; hand-picked seeds from the literature review}}
-- Access tools for full text: {{Consensus / SciSpace / Wiley / open repositories. Run a short trial first if untested on this subject.}}
+- Access tools for full text: {{Consensus / SciSpace / Wiley / open repositories}}
+- Access trial: {{the two or three sample papers you tried to open by this route, and the result. If the route fails, change it now, before approval.}}
 
 ## Inclusion and exclusion
 - Include: {{study types, populations, countries, years}}
@@ -38,3 +39,6 @@ Variables to extract are defined in `data/coded-synthesis/codebook.md`. Pilot on
 
 ## Limits to state in the paper
 {{Search and codebook bound the result; publication bias; anything specific}}
+
+## Amendments
+None. (After approval, record any change here with the date, the reason and what had already been collected. Laura approves each one.)

@@ -30,3 +30,6 @@ Primary accounts first: the organisation's own statements, regulator or parliame
 
 ## Limits to state in the paper
 A case shows what happened once. Separate what each source documents from what it does not. No case is presented as typical.
+
+## Amendments
+None. (After approval, record any change here with the date, the reason and what had already been collected. Laura approves each one.)

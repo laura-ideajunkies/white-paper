@@ -28,7 +28,7 @@ import sys
 
 CODING_FIELDS = ["item_id", "variable", "value", "evidence"]
 CODED_FIELDS = ["item_id", "variable", "value", "evidence", "agreed", "resolution_note"]
-SPOT_FIELDS = ["item_id", "variable", "value", "evidence", "verdict", "note"]
+SPOT_FIELDS = ["item_id", "variable", "value", "evidence", "verdict", "note", "judged_by"]
 VERDICTS = {"agree", "disagree"}
 SPOT_FLOOR = 5  # never sample fewer items than this (or the whole set, if smaller)
 
@@ -141,7 +141,8 @@ def cmd_agreement(core, a):
                    ["item_id", "variable", "coder_a", "coder_b", "evidence_a", "evidence_b"], dis)
     total = sum(len(v) for v in by_var.values())
     agree = sum(1 for v in by_var.values() for x, y in v if x == y)
-    report = {"date": dt.date.today().isoformat(), "decisions": total, "agreed": agree,
+    report = {"date": dt.date.today().isoformat(), "independent_coders": not a.not_independent,
+              "decisions": total, "agreed": agree,
               "percent_agreement": round(100 * agree / total, 1) if total else None, "variables": {}}
     print(f"{total} coding decisions; coders agreed on {agree} ({report['percent_agreement']}%)")
     for var, pairs in sorted(by_var.items()):
@@ -151,6 +152,12 @@ def cmd_agreement(core, a):
                                     "kappa": None if k is None else round(k, 2)}
         print(f"  {var}: n={len(pairs)}, agreement {pa}%, kappa {'n/a' if k is None else round(k, 2)}")
     (d / "agreement.json").write_text(json.dumps(report, indent=2) + "\n")
+    if any(len(v) < 20 for v in by_var.values()):
+        print("note: with fewer than about 20 decisions for a variable, kappa swings on one disagreement; "
+              "read the agreement count, not the kappa")
+    if a.not_independent:
+        print("recorded: the two passes were NOT independent (one coder did both). "
+              "The agreement figure does not measure reliability; the spot-check carries the weight.")
     left = sum(1 for r in coded if r["agreed"] == "no")
     print(f"{len(dis)} disagreements written to disagreements.csv; {left} still to resolve in coded.csv "
           f"(fill 'value', set agreed=resolved, note the protocol rule used)")
@@ -177,7 +184,10 @@ def cmd_spotcheck(core, a):
             print(f"Laura disagreed with {len(wrong)} of {len(done)} ({round(100 * len(wrong) / len(done), 1)}%)")
             for r in wrong:
                 print(f"  {r['item_id']} / {r['variable']}: coded '{r['value']}' - {r['note']}")
-        print(f"sample size is {s.get('spotcheck', {}).get(a.method, s.get('spotcheck_pct', 10))}% of coded items. "
+        all_items = len(set(r["item_id"] for r in coded))
+        rate = s.get("spotcheck", {}).get(a.method, s.get("spotcheck_pct", 10))
+        print(f"sample: {len(items)} of {all_items} coded items ({round(100 * len(items) / all_items)}%). "
+              f"Rate set at {rate}%, with a floor of {SPOT_FLOOR} items. "
               f"Raise or lower it with: wp.py spotcheck {a.slug} {a.method} --pct N")
         return
     if any(r["agreed"] == "no" for r in coded):
@@ -207,11 +217,12 @@ def cmd_spotcheck(core, a):
         if r["item_id"] in chosen:
             o = old.get((r["item_id"], r["variable"]), {})
             rows.append({"item_id": r["item_id"], "variable": r["variable"], "value": r["value"],
-                         "evidence": r["evidence"], "verdict": o.get("verdict", ""), "note": o.get("note", "")})
+                         "evidence": r["evidence"], "verdict": o.get("verdict", ""), "note": o.get("note", ""),
+                         "judged_by": o.get("judged_by", "")})
     core.write_csv(d / "spotcheck.csv", SPOT_FIELDS, rows)
     print(f"spot-check sample: {len(chosen)} of {len(items)} items ({pct}%, floor {SPOT_FLOOR}); "
           f"{len(rows)} coded values in data/{a.method}/spotcheck.csv")
-    print("Laura fills 'verdict' (agree | disagree) and 'note' for each row.")
+    print("Laura fills 'verdict' (agree | disagree), 'note' and 'judged_by' for each row.")
 
 
 # ---------------------------------------------------------------- analysis-run
@@ -334,6 +345,8 @@ def method_problems(core, p, s, m):
                     errs.append(f"{len(left)} coding disagreement(s) unresolved in coded.csv")
                 if not (d / "agreement.json").exists():
                     errs.append("no agreement.json; run: wp.py agreement")
+                elif not json.loads((d / "agreement.json").read_text()).get("independent_coders", True):
+                    warns.append("the two coding passes were not independent; say so in the methods note")
                 sc = read_opt(core, d / "spotcheck.csv")
                 if not sc:
                     errs.append("no spot-check sample; run: wp.py spotcheck")
@@ -355,6 +368,11 @@ def method_problems(core, p, s, m):
             errs.append("analysis not run; run: wp.py analysis-run")
     if not [r for r in mine if r["type"] in ("original-analysis", "case")]:
         errs.append(f"no ledger rows with method={m}; findings enter the ledger as original-analysis rows")
+    ids = set(r["id"] for r in mine)
+    _, _, lerrs, _ = core.ledger_problems(p)
+    errs += [f"ledger: {e}" for e in lerrs if e.split(":")[0] in ids]
+    warns.append("'complete' means the records are in place and consistent. It does not check that the "
+                 "numbers are right: confirm figures against the source's headline numbers yourself")
     return errs, warns
 
 
@@ -451,6 +469,11 @@ def cmd_import(core, a):
         done.add(f.name)
     core.write_csv(p / "source-log.csv", core.SOURCE_FIELDS, src)
     core.write_csv(p / "evidence-ledger.csv", core.LEDGER_FIELDS, led)
+    thin = [r["id"] for r in led if r["type"] == "statistic" and r["status"] == "unverified"
+            and not (r["sample_or_denominator"].strip() and r["does_not_show"].strip())]
+    if thin:
+        print(f"{len(thin)} statistic(s) lack a sample or a 'does not show' note and cannot be verified "
+              f"until filled: {' '.join(thin[:15])}")
     leads_path.parent.mkdir(exist_ok=True)
     leads_path.write_text(json.dumps(leads, indent=1) + "\n")
     s["imported"] = sorted(done)
@@ -507,7 +530,7 @@ def cmd_verify(core, a):
             continue
         q = re.search(r'QUOTE: "(.*?)"(?: \||$)', r["notes"], re.S)
         nums = set(re.findall(r"\d+(?:\.\d+)?%|£[\d,.]*\d", r["claim"]))
-        parts = [squash(x)[:120] for x in re.split(r"\.\.\.|…", q.group(1)) if len(squash(x)) > 15] if q else []
+        parts = [squash(x)[:120] for x in re.split(r"\.\.\.|…", q.group(1)) if len(squash(x)) >= 30] if q else []
         found = bool(text) and ((parts and all(x in text for x in parts)) or
                                 (not parts and nums and all(squash(n) in text for n in nums)))
         if found:
@@ -518,7 +541,10 @@ def cmd_verify(core, a):
         else:
             miss.append(r["id"])
     core.write_csv(p / "evidence-ledger.csv", core.LEDGER_FIELDS, rows)
-    print(f"verified {ok}; not matched {len(miss)}; no reachable source {skip}")
+    print(f"verified {ok}; not matched {len(miss)}; no reachable source {skip} "
+          f"(rows already verified or rejected are left alone)")
+    print("'verified' here means the quoted wording or the figures are on the source page. "
+          "It does not confirm the claim is a fair reading of them: read each row you rely on.")
     if miss:
         print("not matched (open the source and check by hand):", " ".join(miss[:60]))
 
@@ -528,7 +554,7 @@ def register(sp, core):
     def bind(fn):
         return lambda a: fn(core, a)
     x = sp.add_parser("methods"); x.add_argument("slug"); x.add_argument("methods", nargs="*"); x.set_defaults(f=bind(cmd_methods))
-    x = sp.add_parser("agreement"); x.add_argument("slug"); x.add_argument("method"); x.set_defaults(f=bind(cmd_agreement))
+    x = sp.add_parser("agreement"); x.add_argument("slug"); x.add_argument("method"); x.add_argument("--not-independent", action="store_true", help="record that one coder did both passes"); x.set_defaults(f=bind(cmd_agreement))
     x = sp.add_parser("spotcheck"); x.add_argument("slug"); x.add_argument("method"); x.add_argument("--pct", type=int); x.add_argument("--report", action="store_true"); x.set_defaults(f=bind(cmd_spotcheck))
     x = sp.add_parser("analysis-run"); x.add_argument("slug"); x.add_argument("method", nargs="?"); x.add_argument("--check", action="store_true"); x.set_defaults(f=bind(cmd_analysis_run))
     x = sp.add_parser("method-check"); x.add_argument("slug"); x.add_argument("method", nargs="?"); x.set_defaults(f=bind(cmd_method_check))

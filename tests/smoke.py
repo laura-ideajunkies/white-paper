@@ -48,6 +48,8 @@ try:
         fill(P / "protocols" / f"{m}.md")
     wp("approve", SLUG, "thesis", ok=False)                   # gate order
     wp("approve", SLUG, "protocol")
+    assert "re-approved" in wp("approve", SLUG, "protocol", "--note", "amended search")   # amendments are logged
+    assert len(json.loads((P / "state.json").read_text())["gate_history"]) == 3
     wp("methods", SLUG, "case-studies", ok=False)             # methods fixed after the gate
     sid = wp("add", SLUG, "sources", "--set", "title=Fixture", "--set", "url_or_ref=fixture", "--set", "tier=1",
              "--set", "read=full", "--set", "published=2026-01-01").strip()
@@ -76,6 +78,7 @@ try:
         B = [dict(r) for r in A]; B[0]["value"] = "case study"
         write(d / "coding-A.csv", ["item_id", "variable", "value", "evidence"], A)
         write(d / "coding-B.csv", ["item_id", "variable", "value", "evidence"], B)
+        out = wp("agreement", SLUG, m, "--not-independent"); assert "NOT independent" in out, out
         out = wp("agreement", SLUG, m); assert "1 disagreements" in out and "kappa" in out, out
         wp("spotcheck", SLUG, m, ok=False)                    # disagreement unresolved
         coded = rows(d / "coded.csv")
@@ -160,6 +163,7 @@ try:
     (P / "04-draft.md").write_text(f"# T\n\nSeven of 12 items used a survey [{ids[0]}]. The gap is wide [{ids[2]}].\n")
     wp("draft-check", SLUG)
     assert "endnotes" in wp("endnotes", SLUG, "--version", "v1")
+    assert "own analysis (coded synthesis)" in next((P / "exports").glob("*.md")).read_text()
     assert "next" in wp("status", SLUG)
     print("smoke test passed: all four methods, gates, coder agreement, spot-check, re-run check, import, endnotes")
 finally:

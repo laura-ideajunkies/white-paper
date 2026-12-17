@@ -7,7 +7,7 @@ Read `docs/playbook-rules.md` sections 3 and 4, `CLAUDE.md` conventions, `03-out
 
 1. Write `04-draft.md` in UK English, plain and direct. Page one carries the conclusion, why it matters and the action.
 2. Every statistic, expert view and case gets an `[E-xxx]` tag. Put each caveat next to its number. Phrase expert views as one practitioner's view, not as prevalence.
-3. Report original analysis with its method, its sample and its limit beside the figure ("of the 35 frameworks we coded, ..."). Follow the brief's data plan on what is named, anonymised or aggregated.
+3. Report original analysis with its method, its sample and its limit beside the figure ("of the 35 frameworks we coded, ..."). Follow the brief's data plan on what is named, anonymised or aggregated. Never do arithmetic in the prose: a difference or ratio the paper quotes has its own ledger row, from a script output.
 4. Label illustrative scenarios and practitioner interpretation in the text.
 5. Show the tension where an expert or source cuts against the thesis.
 6. Keep long background at the end. No filler section to reach a length.
