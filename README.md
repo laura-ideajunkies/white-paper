@@ -10,7 +10,11 @@ Open Claude Code in this folder, then:
 /wp-run            start or resume a whitepaper; stops at each gate
 ```
 
-Or step by step: `/wp-new` → `/wp-brief` → `/wp-research` → `/wp-protocol` → the method skills → `/wp-thesis` → `/wp-outline` → `/wp-draft` → `/wp-audit` → `/wp-package` → `/wp-publish-check`.
+Or step by step: `/wp-new` → `/wp-topic` (if you want topic ideas) → `/wp-brief` → `/wp-research` → `/wp-protocol` → the method skills → `/wp-thesis` → `/wp-outline` → `/wp-draft` → `/wp-audit` → `/wp-package` → `/wp-publish-check`.
+
+## Choosing a topic
+
+If you have no topic yet, `/wp-topic` builds a shortlist of three. It names the obvious topic first, checks what competitors have already published, and builds options from the client's own facts, evidence gaps and random seeds (`tools/wp_topic.py`), so the shortlist avoids the pitch every agency would make. A moves log stops one project's escape becoming the next project's default. The approach is adapted from [antialgorithm](https://github.com/mankidev/antialgorithm) (MIT licence).
 
 ## Research methods
 
