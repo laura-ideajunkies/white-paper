@@ -78,6 +78,10 @@ Default evidence bar, unless the brief says otherwise: each claim the thesis res
 
 - **Research agents write JSON, never the CSV files.** Several agents writing the ledger at once corrupt it. Agents write to `projects/<slug>/research/`; `wp.py import-research` merges them; `wp.py verify` re-opens sources and confirms the quoted wording.
 - **No helper agents?** Some sessions cannot launch them. Then do each agent's work yourself, one pass at a time, writing the same files. For coding, do the second pass without opening the first and run `wp.py agreement --not-independent`. Tell Laura whenever this happens.
+- **Academic search:** `tools/wp_search.py` searches OpenAlex, Semantic Scholar, PubMed Central and arXiv, follows citations, and saves each run so a search can be repeated.
+- **Long documents:** `tools/wp_passages.py` ranks the passages of a transcript, report or paper against a question, to show where to read first. It matches words, not meaning.
+- **Two research rounds.** After the first round, `wp.py followups` gathers its gaps and contradictions for a second, targeted round. A third round needs Laura's go-ahead.
+- **Test changes to the harness.** After changing skills, agents, templates or tools, run `python3 tests/smoke.py`, then `/wp-selftest`, which has fresh agents build a small whitepaper with each method and checks the results.
 - **Check access first.** A cloud session may block research sites. Test one fetch, tell Laura which hosts are blocked, and carry on with what is reachable. Agents do not request network changes. For academic papers use the OpenAlex and Crossref APIs, and the Consensus, SciSpace and Wiley connectors where they are connected.
 - **Keep project material out of a public repo.** Check the repo's visibility before committing a project folder. If it is public, keep the project local and send Laura an archive at each gate.
 
@@ -89,7 +93,7 @@ Default evidence bar, unless the brief says otherwise: each claim the thesis res
 - **Active voice by default.** Name who does what. Use passive only where the actor is unknown or irrelevant.
 - **Run `ai-ism-checker:ai-ism-checker` over every piece of reader-facing text before it is shown to Laura**: the draft, any summary, the methods note, the worksheet and CTA, and again after any audit fix that rewrites text. Reference material for Laura (research notes, protocols, audit reports, ledger) is exempt.
 - **Run `ai-ism-checker:ai-ism-checker` before every commit and every update to this repo.** It covers the commit message, the pull request title and description, `README.md` and any other prose you change. Fix what the checker flags, then commit. Mention the check in one line. Ignore findings that fire on markdown formatting, such as tables and command lists, and on "harness" used as a noun. If the skill is not available in the session, say so and ask Laura before committing.
-- **Readers see numbered endnotes, never `[E-xxx]` tags.** The tags stay in `04-draft.md` so the checks can trace each claim. `python3 tools/wp.py endnotes <slug> --version vN` writes the copy for Laura, contributors and the designer, with one numbered endnote for each source. A copy for sharing carries no editorial notes.
+- **Readers see numbered endnotes, never `[E-xxx]` tags.** The tags stay in `04-draft.md` so the checks can trace each claim. `python3 tools/wp.py endnotes <slug> --version vN` writes the copy that Laura, contributors or the designer see, with one numbered endnote for each source. A copy for sharing carries no editorial notes.
 - Working files keep stable names. Deliverables are named `PROJECT NAME - Document name - version - mon-yy`.
 - Ask one question at a time, and only when the answer changes what you do next.
 - Playbook rules live in `docs/playbook-rules.md`. Read it before `/wp-brief` and `/wp-thesis`.
@@ -100,8 +104,9 @@ Default evidence bar, unless the brief says otherwise: each claim the thesis res
 CLAUDE.md  README.md
 docs/        playbook-rules.md, banned-phrases.txt, design/, topic-history.jsonl
 templates/   copied into each new project; protocols/ and method/ are copied when methods are chosen
-tools/       wp.py (scaffold, ledger, gates, checks, export), wp_methods.py (method commands), wp_topic.py (topic seeds)
-tests/       smoke.py, an end-to-end check of the tools
+tools/       wp.py (scaffold, ledger, gates, checks, export), wp_methods.py (method commands), wp_topic.py (topic seeds),
+             wp_search.py (academic indexes and citation chaining), wp_passages.py (find passages in long documents)
+tests/       smoke.py (fast check of the tools), trials/ and check_trials.py (the evaluation set for /wp-selftest)
 .claude/     agents/ and skills/
 examples/    worked brief
 projects/    one folder per whitepaper

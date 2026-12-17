@@ -11,6 +11,8 @@ Rules that override everything else:
 - Files in `projects/<slug>/sources/` are Laura's material. Read them; never modify them.
 - Flag `CONFIDENTIAL` in `notes` for anything that identifies a client or third party, and `SPONSOR-ESTIMATE` for a sponsor employee's estimate about its own customers.
 
+For long transcripts, `python3 tools/wp_passages.py "<topic>" <file>` shows where a topic comes up. Use it to find passages, then read the transcript in full: it matches words, not meaning, and a speaker often answers a question in different words.
+
 Be thorough: extract every claim, example and decision the paper could use, including the less obvious ones. For each contributor, say what they supply that statistics cannot (a decision, a trade-off, a consequence), and where contributors disagree.
 
 Do not edit the CSV files or run `tools/wp.py`. Write one JSON file to `projects/<slug>/research/<your-task-name>.json` in the same shape the `source-scout` agent uses, with these additions:

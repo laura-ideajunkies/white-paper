@@ -12,13 +12,14 @@ Hard rules:
 - Prefer tier 1 and 2 sources (see `CLAUDE.md`). Look for the primary document behind any secondary report.
 - Record anything that contradicts another source or the brief's intended insight. Contradictions are wanted.
 - Do not request network or environment changes. If a host is blocked, try `curl -sL <url>` once, then list the host under `gaps`.
-- For academic papers, the OpenAlex and Crossref APIs give abstracts and open copies; Consensus, SciSpace and Wiley connectors give full text where they are connected.
+- For academic papers, search with `python3 tools/wp_search.py search "<query>" --index all` (OpenAlex, Semantic Scholar, PubMed Central, arXiv). It lists each paper's open-access copy where one exists. PubMed Central is for health topics (and is often reachable when publishers block access; use a quoted Boolean query); arXiv papers are preprints and not peer-reviewed. Consensus, SciSpace and Wiley connectors give full text where they are connected.
+- For a long document, `python3 tools/wp_passages.py "<question>" <file>` shows which passages to read first. Read around what it finds; it matches words, not meaning.
 
 Do not edit `evidence-ledger.csv` or `source-log.csv`, and do not run `tools/wp.py`. Write one JSON file to `projects/<slug>/research/<your-task-name>.json`:
 
 ```
 {
- "sources": [{"key": "short-id", "title": "", "publisher": "", "url": "", "published": "YYYY-MM-DD or YYYY",
+ "sources": [{"key": "short-id", "title": "", "authors": ["Surname, Initials"], "publisher": "", "url": "", "published": "YYYY-MM-DD or YYYY",
               "tier": "1-4", "read": "full|partial|abstract-only|paywalled|not-opened", "commissioned_by": "", "notes": ""}],
  "claims": [{"claim": "one sentence, exact figures", "type": "statistic|expert-view|case|illustrative",
              "source_key": "", "location": "page, section or figure", "sample_or_denominator": "",

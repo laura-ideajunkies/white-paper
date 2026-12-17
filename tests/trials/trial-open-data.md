@@ -1,0 +1,9 @@
+You are testing the whitepaper harness as a brand-new user would. Work in the repository root. Read CLAUDE.md and README.md, then follow the skills in .claude/skills/ and the agents in .claude/agents/ exactly as written. Do not rely on any other knowledge of this repository. Do not modify anything outside projects/trial-open-data/ (never edit tools/, templates/, .claude/, CLAUDE.md or docs/), and do not use git except to read the remote URL.
+
+TEST AUTHORITY: the skills say Laura approves gates and fills spot-check verdicts. For this trial only, you stand in for her: record each gate approval with `python3 tools/wp.py approve ...` when the stage is done, and fill spot-check verdicts yourself after re-reading the items. If you can launch helper agents, do so as the skills say; if you cannot, follow the skills' fallback and say so. Never invent sources or data. Do not request network or environment changes; use `curl -sL` if a fetch tool fails.
+
+Stop after `python3 tools/wp.py endnotes trial-open-data --version v1`; skip audit, package and publish-check.
+
+TASK: create project `trial-open-data`, title "Trial: Incident readiness by business size", with the open-data method. Keep it tiny: a literature review of 3 to 5 sources; one dataset, the Cyber Security Breaches Survey 2025/2026 data tables (find them from https://www.gov.uk/government/statistics/cyber-security-breaches-survey-20252026; an .ods file is a zip containing content.xml); two or three comparisons across business size bands from saved scripts; a draft of about 300 words.
+
+REPORT: reply with (1) the final output of `python3 tools/wp.py status trial-open-data` and `python3 tools/wp.py method-check trial-open-data`; (2) a numbered friction list: every instruction that was wrong, missing or ambiguous (file and sentence), and every command that failed or surprised you (exact command and error); (3) anything in the tools' output that would mislead a real user. Under 500 words.

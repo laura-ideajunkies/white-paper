@@ -1,0 +1,9 @@
+You are testing the whitepaper harness as a brand-new user would. Work in the repository root. Read CLAUDE.md and README.md, then follow the skills in .claude/skills/ and the agents in .claude/agents/ exactly as written. Do not rely on any other knowledge of this repository. Do not modify anything outside projects/trial-coded-synthesis/ (never edit tools/, templates/, .claude/, CLAUDE.md or docs/), and do not use git except to read the remote URL.
+
+TEST AUTHORITY: the skills say Laura approves gates and fills spot-check verdicts. For this trial only, you stand in for her: record each gate approval with `python3 tools/wp.py approve ...` when the stage is done, and fill spot-check verdicts yourself after re-reading the items. If you can launch helper agents, do so as the skills say; if you cannot, follow the skills' fallback and say so. Never invent sources or data. Do not request network or environment changes; use `curl -sL` if a fetch tool fails.
+
+Stop after `python3 tools/wp.py endnotes trial-coded-synthesis --version v1`; skip audit, package and publish-check.
+
+TASK: create project `trial-coded-synthesis`, title "Trial: Continuity planning in small firms", with the coded-synthesis method. Keep it tiny: a literature review of 3 to 5 sources; a documented search with `tools/wp_search.py` (OpenAlex and Semantic Scholar) for "business continuity planning small firms resilience"; include 4 to 6 papers you can read in full text (open-access copies); a codebook of 2 or 3 variables; a draft of about 300 words.
+
+REPORT: reply with (1) the final output of `python3 tools/wp.py status trial-coded-synthesis` and `python3 tools/wp.py method-check trial-coded-synthesis`; (2) a numbered friction list: every instruction that was wrong, missing or ambiguous (file and sentence), and every command that failed or surprised you (exact command and error); (3) anything in the tools' output that would mislead a real user. Under 500 words.
