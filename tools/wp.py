@@ -8,8 +8,17 @@ Commands
   set <slug> ledger|sources ID k=v ...  update a row
   ledger-check <slug>                   validate ledger and source log
   draft-check <slug> [--file F]         check a draft against the ledger
-  approve <slug> brief|thesis|publication
+  approve <slug> brief|protocol|thesis|publication
+  methods <slug> [m ...]                choose research methods; scaffolds protocols/ and data/
+  add|set <slug> corpus|datasets --method M ...   rows in a method's corpus table or dataset register
+  agreement <slug> <method>             compare the two coders, write coded.csv and disagreements.csv
+  spotcheck <slug> <method> [--pct N]   draw (or extend) the human spot-check sample; --report for results
+  analysis-run <slug> [method] [--check]  run saved analysis scripts; --check confirms outputs reproduce
+  method-check <slug> [method]          is a method's work complete and consistent?
+  import-research <slug>                merge research/*.json from research agents into the logs
+  verify <slug> [--cited]               re-open source pages and confirm quoted wording and figures
   export <slug> --version v1            copy deliverables using the house naming convention
+  endnotes <slug> --version v1          reader copy of the draft with numbered endnotes
 """
 import argparse
 import csv
@@ -20,18 +29,24 @@ import shutil
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 ROOT = Path(__file__).resolve().parent.parent
 PROJECTS = ROOT / "projects"
 TEMPLATES = ROOT / "templates"
 BANNED = ROOT / "docs" / "banned-phrases.txt"
 
-GATES = ["brief", "thesis", "publication"]
+GATES = ["brief", "protocol", "thesis", "publication"]
+LEGACY_GATES = ["brief", "thesis", "publication"]  # projects created before the protocol gate
+ANALYSIS_METHODS = ["coded-synthesis", "open-data", "document-corpus", "case-studies"]
+CODED_METHODS = ["coded-synthesis", "document-corpus"]
+METHODS = ["literature-review", "expert-commentary"] + ANALYSIS_METHODS
 
-LEDGER_FIELDS = ["id", "claim", "type", "source_id", "location", "sample_or_denominator",
+LEDGER_FIELDS = ["id", "claim", "type", "method", "source_id", "location", "sample_or_denominator",
                  "basis", "does_not_show", "permission", "status", "used_in", "notes"]
 SOURCE_FIELDS = ["id", "title", "publisher", "url_or_ref", "published", "accessed", "tier",
                  "read", "commissioned_by", "notes"]
-TYPES = {"statistic", "expert-view", "case", "illustrative"}
+TYPES = {"statistic", "expert-view", "case", "illustrative", "original-analysis"}
 BASES = {"measured", "reported", "interpretation"}
 PERMS = {"n/a", "needed", "granted"}
 STATUSES = {"unverified", "verified", "rejected"}
@@ -89,9 +104,38 @@ def has_placeholders(path):
     return (not path.exists()) or "{{" in path.read_text(encoding="utf-8")
 
 
-def table(kind):
-    return ("evidence-ledger.csv", LEDGER_FIELDS, "E-") if kind == "ledger" else \
-           ("source-log.csv", SOURCE_FIELDS, "S-")
+CORPUS_FIELDS = ["id", "item", "where_found", "url_or_ref", "captured", "decision", "reason",
+                 "full_text", "quality", "file", "notes"]
+DATASET_FIELDS = ["id", "title", "publisher", "url", "licence", "wave", "fieldwork", "sample",
+                  "question_wording", "file", "downloaded", "notes"]
+DECISIONS = {"candidate", "included", "excluded"}
+
+
+def gates_for(s):
+    return GATES if s.get("pipeline", 1) >= 2 else LEGACY_GATES
+
+
+def analysis_methods(s):
+    return [m for m in s.get("methods", []) if m in ANALYSIS_METHODS]
+
+
+def mdir(p, method):
+    return p / "data" / method
+
+
+def table(kind, a=None, p=None):
+    if kind == "ledger":
+        return ("evidence-ledger.csv", LEDGER_FIELDS, "E-")
+    if kind == "sources":
+        return ("source-log.csv", SOURCE_FIELDS, "S-")
+    method = getattr(a, "method", None)
+    if kind == "corpus":
+        if method not in ("coded-synthesis", "document-corpus", "case-studies"):
+            die("corpus needs --method coded-synthesis | document-corpus | case-studies")
+        return (f"data/{method}/corpus.csv", CORPUS_FIELDS, "C-")
+    if kind == "datasets":
+        return ("data/open-data/datasets.csv", DATASET_FIELDS, "D-")
+    die(f"unknown table '{kind}'")
 
 
 # ---------------------------------------------------------------- new
@@ -104,6 +148,8 @@ def cmd_new(a):
     subs = {"{{TITLE}}": a.title, "{{SLUG}}": a.slug, "{{CLIENT}}": a.client or "",
             "{{DATE}}": dt.date.today().isoformat()}
     for t in TEMPLATES.iterdir():
+        if not t.is_file():
+            continue
         if t.suffix == ".csv":
             shutil.copy(t, p / t.name)
             continue
@@ -113,6 +159,7 @@ def cmd_new(a):
         (p / t.name).write_text(txt, encoding="utf-8")
     save_state(p, {"slug": a.slug, "title": a.title, "client": a.client or "",
                    "created": dt.datetime.now().isoformat(timespec="seconds"),
+                   "pipeline": 2, "methods": ["literature-review"], "spotcheck_pct": 10,
                    "gates": {g: None for g in GATES}})
     print(f"created {p}\nnext: fill {p/'00-brief.md'} (run /wp-brief), drop source material in {p/'sources'}")
 
@@ -120,7 +167,9 @@ def cmd_new(a):
 # ---------------------------------------------------------------- add / set
 def cmd_add(a):
     p = proj(a.slug)
-    fname, fields, prefix = table(a.kind)
+    fname, fields, prefix = table(a.kind, a, p)
+    if not (p / fname).exists():
+        die(f"{fname} does not exist; run: wp.py methods {a.slug} <method ...>")
     rows = read_csv(p / fname)
     nums = [int(r["id"].split("-")[1]) for r in rows if re.fullmatch(prefix + r"\d+", r["id"])]
     new_id = f"{prefix}{(max(nums) if nums else 0) + 1:03d}"
@@ -135,8 +184,12 @@ def cmd_add(a):
         row["status"] = row["status"] or "unverified"
         if not row["permission"]:
             row["permission"] = "needed" if row["type"] in ("expert-view", "case") else "n/a"
-    else:
+    elif a.kind == "sources":
         row["accessed"] = row["accessed"] or dt.date.today().isoformat()
+    elif a.kind == "corpus":
+        row["decision"] = row["decision"] or "candidate"
+    elif a.kind == "datasets":
+        row["downloaded"] = row["downloaded"] or dt.date.today().isoformat()
     rows.append(row)
     write_csv(p / fname, fields, rows)
     print(new_id)
@@ -144,7 +197,7 @@ def cmd_add(a):
 
 def cmd_set(a):
     p = proj(a.slug)
-    fname, fields, _ = table(a.kind)
+    fname, fields, _ = table(a.kind, a, p)
     rows = read_csv(p / fname)
     hit = [r for r in rows if r["id"] == a.id]
     if not hit:
@@ -191,6 +244,19 @@ def ledger_problems(p):
             errs.append(f"{i}: source_id {r['source_id']} is not in source-log.csv")
         if r["type"] in ("expert-view", "case") and not r["permission"]:
             errs.append(f"{i}: expert-view/case needs a permission value")
+        m = (r.get("method") or "").strip()
+        if m and m not in METHODS:
+            errs.append(f"{i}: method must be one of {METHODS}")
+        if r["type"] == "original-analysis":
+            if m not in ANALYSIS_METHODS:
+                errs.append(f"{i}: original-analysis needs method = one of {ANALYSIS_METHODS}")
+            loc = r["location"].strip()
+            if not loc or not (p / loc.split("#")[0]).exists():
+                errs.append(f"{i}: original-analysis 'location' must be the project-relative path of the "
+                            f"script, output or case file behind the claim (got '{loc}')")
+            for f in ("sample_or_denominator", "does_not_show"):
+                if not r[f].strip():
+                    errs.append(f"{i}: original-analysis needs '{f}'")
         if r["status"] == "verified":
             if r["type"] == "statistic":
                 for f in ("sample_or_denominator", "does_not_show"):
@@ -263,7 +329,8 @@ def cmd_draft_check(a):
     if pas > 15:
         warns.append(f"...and {pas - 15} more possible passives")
     unused = [i for i, r in ledger.items() if r["status"] == "verified" and r["type"] == "statistic" and i not in used]
-    print(f"{len(used)} evidence IDs cited; {len(unused)} verified statistics unused")
+    print(f"{len(used)} evidence IDs cited; {len(unused)} verified statistics unused"
+          + (f" ({', '.join(unused[:12])}{' ...' if len(unused) > 12 else ''})" if unused else ""))
     for e in lerrs:
         print("LEDGER ERROR:", e)
     for e in errs:
@@ -277,10 +344,25 @@ def cmd_draft_check(a):
 def cmd_approve(a):
     p = proj(a.slug)
     s = state(p)
-    idx = GATES.index(a.gate)
-    for g in GATES[:idx]:
+    gates = gates_for(s)
+    if a.gate not in gates:
+        die(f"this project was created before the '{a.gate}' gate existed; its gates are {gates}")
+    idx = gates.index(a.gate)
+    for g in gates[:idx]:
         if not s["gates"].get(g):
             die(f"gate '{g}' must be approved first")
+    if a.gate == "protocol":
+        if has_placeholders(p / STAGE_FILES["notes"]):
+            die("the literature review comes first: 01-research-notes.md is missing or has {{placeholders}}")
+        for m in analysis_methods(s):
+            if has_placeholders(p / "protocols" / f"{m}.md"):
+                die(f"protocols/{m}.md is missing or has {{{{placeholders}}}}")
+    if a.gate == "thesis" and s.get("pipeline", 1) >= 2:
+        import wp_methods
+        for m in analysis_methods(s):
+            errs, _ = wp_methods.method_problems(sys.modules[__name__], p, s, m)
+            if errs:
+                die(f"method '{m}' is not complete; run: wp.py method-check {a.slug} {m}")
     if a.gate == "brief" and has_placeholders(p / STAGE_FILES["brief"]):
         die("00-brief.md still has {{placeholders}}")
     if a.gate == "thesis" and has_placeholders(p / STAGE_FILES["thesis"]):
@@ -289,9 +371,12 @@ def cmd_approve(a):
         _, _, errs, _ = ledger_problems(p)
         if errs:
             die("ledger has errors; run ledger-check")
+    again = bool(s["gates"].get(a.gate))
     s["gates"][a.gate] = dt.datetime.now().isoformat(timespec="seconds")
+    s.setdefault("gate_history", []).append({"gate": a.gate, "at": s["gates"][a.gate],
+                                             "note": a.note or ("re-approved" if again else "")})
     save_state(p, s)
-    print(f"gate '{a.gate}' approved")
+    print(f"gate '{a.gate}' {'re-approved (logged in gate_history)' if again else 'approved'}")
 
 
 def next_step(p, s):
@@ -302,7 +387,20 @@ def next_step(p, s):
     if not g["brief"]:
         return "Review 00-brief.md, then: wp.py approve <slug> brief"
     if len(ledger) < 5 or has_placeholders(p / STAGE_FILES["notes"]):
-        return "/wp-research: gather sources, build the evidence ledger"
+        return "/wp-research: literature review (every project), build the evidence ledger"
+    if s.get("pipeline", 1) >= 2:
+        am = analysis_methods(s)
+        for m in am:
+            if has_placeholders(p / "protocols" / f"{m}.md"):
+                return f"/wp-protocol: write protocols/{m}.md"
+        if not g.get("protocol"):
+            return "Review protocols/, then: wp.py approve <slug> protocol" if am else \
+                   "No analysis method chosen. Confirm, then: wp.py approve <slug> protocol"
+        import wp_methods
+        for m in am:
+            errs, _ = wp_methods.method_problems(sys.modules[__name__], p, s, m)
+            if errs:
+                return f"/wp-{m}: {errs[0]}"
     if has_placeholders(p / STAGE_FILES["thesis"]):
         return "/wp-thesis: propose three candidate conclusions"
     if not g["thesis"]:
@@ -332,7 +430,9 @@ def cmd_status(a):
         by = {k: sum(1 for r in rows if r["status"] == k) for k in STATUSES}
         pend = sum(1 for r in rows if r["permission"] == "needed")
         print(f"== {s['title']} ({slug})")
-        print("gates   :", ", ".join(f"{g}={'yes' if s['gates'][g] else 'no'}" for g in GATES))
+        print("gates   :", ", ".join(f"{g}={'yes' if s['gates'].get(g) else 'no'}" for g in gates_for(s)))
+        if s.get("pipeline", 1) >= 2:
+            print("methods :", ", ".join(s.get("methods", [])))
         print(f"sources : {len(src)}   ledger: {len(rows)} ({by['verified']} verified, {by['unverified']} unverified, {by['rejected']} rejected)")
         print(f"permissions outstanding: {pend}")
         print("next    :", next_step(p, s))
@@ -357,17 +457,91 @@ def cmd_export(a):
         print("nothing to export yet")
 
 
+# ---------------------------------------------------------------- endnotes
+def nice_date(d):
+    """2026-04-30 -> 30 April 2026; anything else is returned unchanged."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", d or "")
+    if not m:
+        return d or ""
+    return f"{int(m.group(3))} {dt.date(2000, int(m.group(2)), 1).strftime('%B')} {m.group(1)}"
+
+
+def cmd_endnotes(a):
+    """Write a reader-facing copy of the draft with numbered endnotes in place of [E-xxx] tags."""
+    p = proj(a.slug)
+    path = p / (a.file or STAGE_FILES["draft"])
+    text = path.read_text(encoding="utf-8")
+    ledger = {r["id"]: r for r in read_csv(p / "evidence-ledger.csv")}
+    sources = {r["id"]: r for r in read_csv(p / "source-log.csv")}
+    notes, order = {}, []
+
+    def cite(eid):
+        r = ledger.get(eid)
+        if not r:
+            return None
+        s = sources.get(r["source_id"], {})
+        ref = s.get("url_or_ref", "")
+        sp = re.search(r"SPEAKER: ([^.]+)\.", r["notes"])
+        if r["type"] == "original-analysis":
+            n = r["sample_or_denominator"].strip()
+            c = (f"This paper's own analysis ({(r.get('method') or '').replace('-', ' ')}): "
+                 f"{s.get('title', r['source_id'])}." + (f" Based on {n}." if n else ""))
+            if ref.startswith("http"):
+                c += " Data: " + ref
+        elif ref.startswith("http"):
+            bits = [x for x in (s.get("publisher", ""), s.get("title", ""), nice_date(s.get("published", ""))) if x]
+            c = ". ".join(bits) + ". " + ref
+            if s.get("read") == "abstract-only":
+                c += " (abstract only read)"
+        else:
+            c = s.get("title", r["source_id"]) + "."
+            if sp and sp.group(1).split(",")[0] not in c:
+                c = sp.group(1).split(",")[0] + ", during the " + c[0].lower() + c[1:]
+        return c
+
+    def repl(m):
+        nums = []
+        for eid in re.split(r"\s*,\s*", m.group(1)):
+            c = cite(eid)
+            if c is None:
+                continue
+            m_url = re.search(r"https?://\S+", c)
+            key = m_url.group(0).split("#")[0] if m_url else c
+            if key not in notes:
+                order.append(c)
+                notes[key] = len(order)
+            if notes[key] not in nums:
+                nums.append(notes[key])
+        return "".join(f"[^{n}]" for n in nums)
+
+    body = re.sub(r" ?\[(E-\d+(?:\s*,\s*E-\d+)*)\]", repl, text)
+    body = re.sub(r"((?:\[\^\d+\])+)([.,;:])", r"\2\1", body)  # note marks follow punctuation
+    body = body.rstrip() + "\n\n## Endnotes\n\n" + "\n".join(f"[^{i}]: {c}" for i, c in enumerate(order, 1)) + "\n"
+    out = p / "exports"
+    out.mkdir(exist_ok=True)
+    stamp = dt.date.today().strftime("%b-%y").lower()
+    title = re.sub(r'[\\/:*?"<>|]', "", state(p)["title"]).upper()
+    dest = out / f"{title} - Whitepaper - {a.version} - {stamp}.md"
+    dest.write_text(body, encoding="utf-8")
+    print(f"wrote {dest} ({len(order)} endnotes)")
+
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
     x = sp.add_parser("new"); x.add_argument("slug"); x.add_argument("--title", required=True); x.add_argument("--client"); x.set_defaults(f=cmd_new)
     x = sp.add_parser("status"); x.add_argument("slug", nargs="?"); x.set_defaults(f=cmd_status)
-    x = sp.add_parser("add"); x.add_argument("slug"); x.add_argument("kind", choices=["ledger", "sources"]); x.add_argument("--set", action="append", default=[], metavar="k=v"); x.set_defaults(f=cmd_add)
-    x = sp.add_parser("set"); x.add_argument("slug"); x.add_argument("kind", choices=["ledger", "sources"]); x.add_argument("id"); x.add_argument("set", nargs="+", metavar="k=v"); x.set_defaults(f=cmd_set)
+    kinds = ["ledger", "sources", "corpus", "datasets"]
+    x = sp.add_parser("add"); x.add_argument("slug"); x.add_argument("kind", choices=kinds); x.add_argument("--method"); x.add_argument("--set", action="append", default=[], metavar="k=v"); x.set_defaults(f=cmd_add)
+    x = sp.add_parser("set"); x.add_argument("slug"); x.add_argument("kind", choices=kinds); x.add_argument("id"); x.add_argument("set", nargs="+", metavar="k=v"); x.add_argument("--method"); x.set_defaults(f=cmd_set)
     x = sp.add_parser("ledger-check"); x.add_argument("slug"); x.set_defaults(f=cmd_ledger_check)
     x = sp.add_parser("draft-check"); x.add_argument("slug"); x.add_argument("--file"); x.set_defaults(f=cmd_draft_check)
-    x = sp.add_parser("approve"); x.add_argument("slug"); x.add_argument("gate", choices=GATES); x.set_defaults(f=cmd_approve)
+    x = sp.add_parser("approve"); x.add_argument("slug"); x.add_argument("gate", choices=GATES); x.add_argument("--note", help="why, for a re-approval after an amendment"); x.set_defaults(f=cmd_approve)
     x = sp.add_parser("export"); x.add_argument("slug"); x.add_argument("--version", default="v1"); x.set_defaults(f=cmd_export)
+    x = sp.add_parser("endnotes"); x.add_argument("slug"); x.add_argument("--version", default="v1"); x.add_argument("--file"); x.set_defaults(f=cmd_endnotes)
+    import wp_methods
+    wp_methods.register(sp, sys.modules[__name__])
     a = ap.parse_args()
     a.f(a)
 

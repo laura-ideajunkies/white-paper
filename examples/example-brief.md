@@ -6,6 +6,12 @@ This is for an owner-manager or operations lead at a UK SME who needs to decide 
 They currently think continuity is their IT supplier's job and that a backup means they can recover.
 We can show them that recovery depends on who can act, what can run in the meantime and who tells customers, because we have published incident evidence and practitioner interviews.
 
+## Research design
+Literature review first. Then case studies (three documented outages, to show how the work kept moving) and expert commentary (four practitioner interviews, run by a person, to explain the decisions). Case studies lead the argument.
+
+## Data plan
+Public incident reports name the organisations. Interview material names contributors who approve their quotes. No client is named.
+
 ## Purpose
 Create demand: make the problem easier to recognise.
 
