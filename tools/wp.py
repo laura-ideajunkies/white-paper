@@ -17,6 +17,7 @@ Commands
   method-check <slug> [method]          is a method's work complete and consistent?
   import-research <slug>                merge research/*.json from research agents into the logs
   verify <slug> [--cited]               re-open source pages and confirm quoted wording and figures
+  followups <slug>                      list round one's gaps and contradictions for a second research round
   export <slug> --version v1            copy deliverables using the house naming convention
   endnotes <slug> --version v1          reader copy of the draft with numbered endnotes
 """
@@ -45,7 +46,7 @@ METHODS = ["literature-review", "expert-commentary"] + ANALYSIS_METHODS
 LEDGER_FIELDS = ["id", "claim", "type", "method", "source_id", "location", "sample_or_denominator",
                  "basis", "does_not_show", "permission", "status", "used_in", "notes"]
 SOURCE_FIELDS = ["id", "title", "publisher", "url_or_ref", "published", "accessed", "tier",
-                 "read", "commissioned_by", "notes"]
+                 "read", "commissioned_by", "notes", "authors"]
 TYPES = {"statistic", "expert-view", "case", "illustrative", "original-analysis"}
 BASES = {"measured", "reported", "interpretation"}
 PERMS = {"n/a", "needed", "granted"}
@@ -368,6 +369,11 @@ def cmd_approve(a):
         die("00-brief.md still has {{placeholders}}")
     if a.gate == "thesis" and has_placeholders(p / STAGE_FILES["thesis"]):
         die("02-thesis.md is missing or has {{placeholders}}")
+    if a.gate == "thesis":
+        sec = (p / STAGE_FILES["thesis"]).read_text(encoding="utf-8").split("## Chosen thesis", 1)
+        body = sec[1].split("\n", 1)[1] if len(sec) > 1 and "\n" in sec[1] else ""
+        if len(re.findall(r"\w+", body.split("\n## ")[0])) < 5:
+            die("write Laura's chosen thesis under '## Chosen thesis' in 02-thesis.md before approving")
     if a.gate == "publication":
         _, _, errs, _ = ledger_problems(p)
         if errs:
@@ -491,11 +497,14 @@ def cmd_endnotes(a):
         if r["type"] == "original-analysis":
             n = r["sample_or_denominator"].strip()
             c = (f"This paper's own analysis ({(r.get('method') or '').replace('-', ' ')}): "
-                 f"{s.get('title', r['source_id'])}." + (f" Based on {n}." if n else ""))
+                 f"{s.get('title', r['source_id']).rstrip('.')}.")
             if ref.startswith("http"):
                 c += " Data: " + ref
         elif ref.startswith("http"):
-            bits = [x for x in (s.get("publisher", ""), s.get("title", ""), nice_date(s.get("published", ""))) if x]
+            au = [x.strip() for x in (s.get("authors") or "").split(";") if x.strip()]
+            who = (", ".join(au[:3]) + (" et al" if len(au) > 3 else "")) if au else ""
+            bits = [x.strip().rstrip(".") for x in (who, s.get("title", ""), s.get("publisher", ""),
+                                                    nice_date(s.get("published", ""))) if x and x.strip()]
             c = ". ".join(bits) + ". " + ref
             if s.get("read") == "abstract-only":
                 c += " (abstract only read)"
@@ -511,8 +520,7 @@ def cmd_endnotes(a):
             c = cite(eid)
             if c is None:
                 continue
-            m_url = re.search(r"https?://\S+", c)
-            key = m_url.group(0).split("#")[0] if m_url else c
+            key = ledger[eid]["source_id"]  # one endnote for each source
             if key not in notes:
                 order.append(c)
                 notes[key] = len(order)
@@ -521,6 +529,10 @@ def cmd_endnotes(a):
         return "".join(f"[^{n}]" for n in nums)
 
     body = re.sub(r" ?\[(E-\d+(?:\s*,\s*E-\d+)*)\]", repl, text)
+    api = [c for c in order if re.search(r"https?://[^ ]*(eutils|/api/|api\.|export\.arxiv)", c)]
+    if api:
+        print(f"warn : {len(api)} endnote(s) link to an API address, which readers cannot use. "
+              f"Set the source's url_or_ref to the article page or DOI link.")
     body = re.sub(r"((?:\[\^\d+\])+)([.,;:])", r"\2\1", body)  # note marks follow punctuation
     body = body.rstrip() + "\n\n## Endnotes\n\n" + "\n".join(f"[^{i}]: {c}" for i, c in enumerate(order, 1)) + "\n"
     out = p / "exports"

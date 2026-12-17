@@ -155,13 +155,23 @@ try:
     wp("ledger-check", SLUG)
     (P / "research").mkdir(exist_ok=True)
     (P / "research" / "scout.json").write_text(json.dumps({
-        "sources": [{"key": "a", "title": "Opened", "url": "https://example.org/a", "read": "full", "tier": "1"},
+        "contradictions": ["source a and an expert disagree"], "gaps": ["no UK data"],
+        "sources": [{"key": "a", "title": "Opened", "authors": ["Smith, J.", "Jones, K."], "url": "https://example.org/a", "read": "full", "tier": "1"},
                     {"key": "b", "title": "Not opened", "url": "https://example.org/b", "read": "not-opened"}],
         "claims": [{"claim": "44% have a plan", "type": "statistic", "source_key": "a", "basis": "reported"},
                    {"claim": "should be dropped", "type": "statistic", "source_key": "b"}]}))
     assert "imported 1 sources and 1 claims" in wp("import-research", SLUG)
     assert "imported 0 sources and 0 claims" in wp("import-research", SLUG)      # no double import
-    fill(P / "02-thesis.md"); wp("approve", SLUG, "thesis")
+    assert "starts round 2" in wp("followups", SLUG)
+    (P / "research" / "long.txt").write_text("Intro text. " * 300 + "Name a deputy for out of hours decisions. " + "Filler. " * 300)
+    r = subprocess.run([sys.executable, str(ROOT / "tools" / "wp_passages.py"), "deputy out of hours", str(P / "research" / "long.txt"), "--top", "1"],
+                       capture_output=True, text=True, check=True)
+    assert "deputy" in r.stdout, r.stdout
+    fill(P / "02-thesis.md")
+    assert "chosen thesis" in wp("approve", SLUG, "thesis", ok=False)        # one-word thesis is refused
+    t = P / "02-thesis.md"; t.write_text(t.read_text().split("## Chosen thesis")[0]
+                                         + "## Chosen thesis\n\nMost small firms report a plan that nobody has tested.\n")
+    wp("approve", SLUG, "thesis")
     for r in rows(P / "evidence-ledger.csv"):
         if r["type"] != "statistic":                           # the imported claim stays unverified
             wp("set", SLUG, "ledger", r["id"], "status=verified")

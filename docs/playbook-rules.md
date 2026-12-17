@@ -1,6 +1,6 @@
 # Playbook rules
 
-Distilled from Laura's "How to write a B2B industry whitepaper people will use" (Research and editorial playbook, 9 December 2026). The Google Doc is the source of truth: https://docs.google.com/document/d/1zPXnukm9qG3cz0HYPpl1t5y3IuY5cks-8zabTrY0Sok/edit
+Distilled from Laura's "How to write a B2B industry whitepaper people will use" (Research and editorial playbook, 9 December 2026). Laura's original document is the source of truth.
 
 A good paper helps someone make a decision before they speak to the company that wrote it. Give them a specific problem, evidence they can check, an interpretation they may not have reached alone, and something to take to a colleague.
 
@@ -8,8 +8,8 @@ A good paper helps someone make a decision before they speak to the company that
 
 Write: "This is for [reader] who needs to decide [action]. They currently think or do [starting point]. We can show them [specific insight] because we have [evidence]."
 
-- One main reader. One next action.
-- Demand creation makes a problem easier to recognise. Provider evaluation needs comparable criteria, trade-offs and evidence of delivery. Pick one purpose.
+- Choose one main reader and one next action.
+- Demand creation makes a problem easier to recognise. A paper for evaluating providers needs comparable criteria and evidence that they deliver. Pick one purpose.
 - Set the evidence bar and the reader's likely context (UK SME, enterprise, regulated sector) here.
 
 ## 2. Find the argument before the introduction
@@ -22,14 +22,14 @@ Write: "This is for [reader] who needs to decide [action]. They currently think 
 
 For every material claim: source, date, denominator or sample, measured or reported, what it does not show, permission for any quote or case.
 
-- Statistics give scale. Interviews give explanation. Cases give a sequence of decisions.
+- Use statistics for scale and interviews for explanation. A case shows a sequence of decisions.
 - Label illustrative scenarios and practitioner interpretation.
-- An interview that goes against the thesis is shown, not smoothed.
+- If an interview goes against the emerging thesis, show the difference instead of smoothing it out.
 - Methods note: who commissioned the paper, what was reviewed, contributor mix, limitations. Borrow disclosure principles from survey standards (AAPOR) without implying interviews are a representative survey.
 
 ## 4. Write for the skimmer and the checker
 
-- Page one: the conclusion, why it matters, what the reader can do.
+- Page one gives the conclusion and why it matters, and tells the reader what they can do.
 - Headings are statements or questions that read in isolation.
 - Caveat sits next to the number it qualifies. Long background goes at the end.
 - Quotes add a detail the narrative cannot (a decision that caught an operator out).

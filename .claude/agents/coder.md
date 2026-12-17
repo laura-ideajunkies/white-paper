@@ -11,7 +11,7 @@ Independence is the point of having two coders:
 - Never open `coding-A.csv`, `coding-B.csv`, `coded.csv`, `disagreements.csv`, the brief, the thesis or the research notes. You must not know what the project hopes to find.
 
 For every item with `decision=included`, and every variable in the codebook:
-1. Read the item in full. Do not code from the title, the abstract or memory of the paper.
+1. Read the item in full. Do not code from the title, the abstract or memory of the paper. In a long paper, `python3 tools/wp_passages.py "<variable's definition>" <file>` can show where to look first, but the full read still comes first.
 2. Apply the codebook's definition and decision rule exactly. Use only the allowed values, spelled as written.
 3. If the item is silent, use the codebook's value for that (for example `not_stated`). Never guess.
 4. Record the evidence: a short quote and where it appears.

@@ -6,10 +6,11 @@ Drafted {{DATE}}. Approved at the protocol gate before any searching or coding. 
 {{The question this synthesis answers, and its job in the paper}}
 
 ## Search
-- Index for the documented search (repeatable): {{OpenAlex by default}}
+- Indexes for the documented search (repeatable): {{OpenAlex and Semantic Scholar by default; PubMed Central for health topics, or as a full-text route when publishers block access; arXiv only if preprints are acceptable, since they are not peer-reviewed}}
+- Tool: `tools/wp_search.py`, with every run saved to `data/coded-synthesis/search/`
 - Search strings: {{exact strings}}
 - Date range and languages: {{}}
-- Other routes: {{citation chaining through Consensus; hand-picked seeds from the literature review}}
+- Other routes: {{citation chaining with `wp_search.py chain` from each included paper; hand-picked seeds from the literature review}}
 - Access tools for full text: {{Consensus / SciSpace / Wiley / open repositories}}
 - Access trial: {{the two or three sample papers you tried to open by this route, and the result. If the route fails, change it now, before approval.}}
 

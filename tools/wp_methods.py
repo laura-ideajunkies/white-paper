@@ -144,6 +144,9 @@ def cmd_agreement(core, a):
     report = {"date": dt.date.today().isoformat(), "independent_coders": not a.not_independent,
               "decisions": total, "agreed": agree,
               "percent_agreement": round(100 * agree / total, 1) if total else None, "variables": {}}
+    if a.not_independent:
+        print("NOTE: these two passes were NOT independent (one coder did both), so the agreement below "
+              "does not measure reliability. The spot-check carries the weight.")
     print(f"{total} coding decisions; coders agreed on {agree} ({report['percent_agreement']}%)")
     for var, pairs in sorted(by_var.items()):
         k = kappa(pairs)
@@ -156,8 +159,7 @@ def cmd_agreement(core, a):
         print("note: with fewer than about 20 decisions for a variable, kappa swings on one disagreement; "
               "read the agreement count, not the kappa")
     if a.not_independent:
-        print("recorded: the two passes were NOT independent (one coder did both). "
-              "The agreement figure does not measure reliability; the spot-check carries the weight.")
+        print("recorded in agreement.json as not independent; say so in the methods note.")
     left = sum(1 for r in coded if r["agreed"] == "no")
     print(f"{len(dis)} disagreements written to disagreements.csv; {left} still to resolve in coded.csv "
           f"(fill 'value', set agreed=resolved, note the protocol rule used)")
@@ -437,7 +439,8 @@ def cmd_import(core, a):
                         "accessed": dt.date.today().isoformat(),
                         "tier": (re.sub(r"\D", "", str(x.get("tier", ""))) or "3")[:1], "read": rd,
                         "commissioned_by": x.get("commissioned_by", ""),
-                        "notes": (f"[{tag}] " + str(x.get("notes", "")))[:600]})
+                        "notes": (f"[{tag}] " + str(x.get("notes", "")))[:600],
+                        "authors": "; ".join(x["authors"]) if isinstance(x.get("authors"), list) else str(x.get("authors", ""))})
             added_s += 1
         for c in d.get("claims", []):
             sid = kmap.get(c.get("source_key"))
@@ -480,6 +483,40 @@ def cmd_import(core, a):
     core.save_state(p, s)
     print(f"imported {added_s} sources and {added_e} claims (all unverified); "
           f"{len(leads)} unopened leads kept in research/unopened-leads.json, not citable")
+
+
+# ---------------------------------------------------------------- follow-up round
+def cmd_followups(core, a):
+    """Gather the gaps and contradictions the research agents reported, for a second, targeted round."""
+    p = core.proj(a.slug)
+    s = core.state(p)
+    files = sorted(f for f in (p / "research").glob("*.json") if f.name != "unopened-leads.json")
+    if not files:
+        core.die("no research files yet; run the first round of the literature review")
+    rnd = s.get("research_round", 1)
+    lines = [f"# Follow-up round {rnd + 1}: gaps and contradictions from round {rnd}", "",
+             "Pick the items that matter for the brief's decision. Turn each into one research question.",
+             "Blocked or unreachable sites are an access problem, not a research question: list them for Laura instead.",
+             "At most six questions. Do not chase gaps that would not change the paper.", ""]
+    n = 0
+    for f in files:
+        d = json.loads(f.read_text())
+        items = [("Contradiction", str(c)) for c in d.get("contradictions", [])] + \
+                [("Gap", str(g)) for g in d.get("gaps", [])]
+        if not items:
+            continue
+        lines.append(f"## {f.stem}")
+        for kind, text in items:
+            n += 1
+            lines.append(f"{n}. **{kind}.** {text}")
+        lines.append("")
+    out = p / "research" / f"followups-round-{rnd + 1}.md"
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    s["research_round"] = rnd + 1
+    core.save_state(p, s)
+    print(f"{n} gaps and contradictions written to {out.relative_to(p)}. This starts round {rnd + 1}.")
+    if rnd + 1 > 2:
+        print("warn : this is round 3 or later. A third round needs Laura's go-ahead; tell her why it is worth it.")
 
 
 # ---------------------------------------------------------------- verify
@@ -559,4 +596,5 @@ def register(sp, core):
     x = sp.add_parser("analysis-run"); x.add_argument("slug"); x.add_argument("method", nargs="?"); x.add_argument("--check", action="store_true"); x.set_defaults(f=bind(cmd_analysis_run))
     x = sp.add_parser("method-check"); x.add_argument("slug"); x.add_argument("method", nargs="?"); x.set_defaults(f=bind(cmd_method_check))
     x = sp.add_parser("import-research"); x.add_argument("slug"); x.set_defaults(f=bind(cmd_import))
+    x = sp.add_parser("followups"); x.add_argument("slug"); x.set_defaults(f=bind(cmd_followups))
     x = sp.add_parser("verify"); x.add_argument("slug"); x.add_argument("--cited", action="store_true"); x.set_defaults(f=bind(cmd_verify))
