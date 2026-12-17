@@ -12,4 +12,4 @@ One block for each variable. Coders record the variable name exactly as written 
 - Example: {{a short passage and the value it gets; take one from the literature review, or write "to add at the pilot"}}
 
 ## Pilot notes
-{{What the pilot on about ten items changed, and why. One revision, then freeze.}}
+{{What the pilot changed in the rules, and why. One revision, then freeze. Describe the rule change only: do not record how particular items were coded, since both coders read this file.}}
