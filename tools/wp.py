@@ -58,7 +58,7 @@ TAG = re.compile(r"\[(E-\d+(?:\s*,\s*E-\d+)*)\]")
 FIGURE = re.compile(r"\d+(?:\.\d+)?\s?%|£\s?\d|\$\s?\d|\b(?!(?:19|20)\d\d\b)\d{2,}\b")
 
 STAGE_FILES = {
-    "brief": "00-brief.md", "notes": "01-research-notes.md", "thesis": "02-thesis.md",
+    "topic": "00-topic.md", "brief": "00-brief.md", "notes": "01-research-notes.md", "thesis": "02-thesis.md",
     "outline": "03-outline.md", "draft": "04-draft.md", "audit": "05-audit.md",
     "methods": "06-methods-note.md", "asset": "07-action-asset.md",
     "pubcheck": "08-publication-check.md",
@@ -161,7 +161,8 @@ def cmd_new(a):
                    "created": dt.datetime.now().isoformat(timespec="seconds"),
                    "pipeline": 2, "methods": ["literature-review"], "spotcheck_pct": 10,
                    "gates": {g: None for g in GATES}})
-    print(f"created {p}\nnext: fill {p/'00-brief.md'} (run /wp-brief), drop source material in {p/'sources'}")
+    print(f"created {p}\nnext: /wp-topic if Laura wants topic ideas, otherwise record her topic in 00-topic.md and run /wp-brief. "
+          f"Source material goes in {p/'sources'}. `wp.py status {a.slug}` shows the next step at any time.")
 
 
 # ---------------------------------------------------------------- add / set
@@ -382,6 +383,11 @@ def cmd_approve(a):
 def next_step(p, s):
     g = s["gates"]
     ledger = read_csv(p / "evidence-ledger.csv")
+    topic = p / STAGE_FILES["topic"]
+    if topic.exists() and has_placeholders(p / STAGE_FILES["brief"]):
+        chosen = topic.read_text(encoding="utf-8").split("## Chosen topic", 1)[-1]
+        if "{{" in chosen:
+            return "/wp-topic: shortlist three topics (or record Laura's own topic under 'Chosen topic')"
     if has_placeholders(p / STAGE_FILES["brief"]):
         return "/wp-brief: complete the decision brief"
     if not g["brief"]:

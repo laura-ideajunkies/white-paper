@@ -36,7 +36,13 @@ def write(path, fields, data):
 
 shutil.rmtree(P, ignore_errors=True)
 try:
-    wp("new", SLUG, "--title", "Smoke Test")
+    assert "/wp-topic" in wp("new", SLUG, "--title", "Smoke Test")
+    assert "/wp-topic" in wp("status", SLUG)                   # no topic yet
+    t = P / "00-topic.md"; t.write_text(t.read_text().split("## Chosen topic")[0] + "## Chosen topic\n\nSupplied by Laura.\n")
+    assert "/wp-brief" in wp("status", SLUG)
+    seeds = subprocess.run([sys.executable, str(ROOT / "tools" / "wp_topic.py"), "seed", "--count", "2", "--no-log"],
+                           capture_output=True, text=True, check=True).stdout.strip().splitlines()
+    assert len(seeds) == 2 and all({"angle", "lens", "tension", "evidence"} <= set(json.loads(x)) for x in seeds)
     wp("methods", SLUG, "coded-synthesis", "open-data", "document-corpus", "case-studies")
     wp("approve", SLUG, "brief", ok=False)                    # placeholders in the brief
     fill(P / "00-brief.md"); wp("approve", SLUG, "brief")

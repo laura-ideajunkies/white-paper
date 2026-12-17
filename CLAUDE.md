@@ -23,6 +23,7 @@ Out of scope: survey fieldwork and any other evidence a person must collect. If 
 
 | Stage | Skill | Output | Human gate |
 |---|---|---|---|
+| Topic shortlist, if Laura wants ideas | `/wp-topic` | `00-topic.md` (three options, one chosen) | Laura chooses |
 | Brief, with research design and data plan | `/wp-brief` | `00-brief.md` | **brief** |
 | Literature review | `/wp-research` | `source-log.csv`, `evidence-ledger.csv`, `01-research-notes.md` | |
 | Protocols, one for each analysis method | `/wp-protocol` | `protocols/<method>.md`, codebooks | **protocol** |
@@ -97,9 +98,9 @@ Default evidence bar, unless the brief says otherwise: each claim the thesis res
 
 ```
 CLAUDE.md  README.md
-docs/        playbook-rules.md, banned-phrases.txt, design/
+docs/        playbook-rules.md, banned-phrases.txt, design/, topic-history.jsonl
 templates/   copied into each new project; protocols/ and method/ are copied when methods are chosen
-tools/       wp.py (scaffold, ledger, gates, checks, export) and wp_methods.py (method commands)
+tools/       wp.py (scaffold, ledger, gates, checks, export), wp_methods.py (method commands), wp_topic.py (topic seeds)
 tests/       smoke.py, an end-to-end check of the tools
 .claude/     agents/ and skills/
 examples/    worked brief
